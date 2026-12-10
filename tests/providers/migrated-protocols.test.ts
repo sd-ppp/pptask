@@ -17,6 +17,7 @@ import {
   createCrunProvider,
   createNovitaProvider,
   createPpioProvider,
+  CRUN_SUPPORTED_MODELS,
 } from '../../src/index.ts';
 
 describe('migrated model protocol builders', () => {
@@ -40,6 +41,29 @@ describe('migrated model protocol builders', () => {
       if (model === 'happyhorse-1-1-t2v' || model === 'minimax/hailuo-2-3') continue;
       expect(builder(model, input as any).model).toBe(model);
     }
+  });
+
+  it('registers Nano Banana 3 standard and official CRUN request schemas', () => {
+    expect(CRUN_SUPPORTED_MODELS).toEqual(expect.arrayContaining([
+      'google/nano-banana-3',
+      'google/nano-banana-3-official',
+    ]));
+    expect(buildCrunNanoBananaRequestBody('google/nano-banana-3', {
+      prompt: 'draw', resolution: '4K', aspect_ratio: 'auto', background: 'transparent',
+      img_urls: ['https://a.test/ref.png'],
+    })).toEqual({
+      model: 'google/nano-banana-3',
+      input: {
+        prompt: 'draw', img_urls: ['https://a.test/ref.png'], resolution: '4K',
+        aspect_ratio: 'auto', background: 'transparent',
+      },
+    });
+    expect(buildCrunNanoBananaRequestBody('google/nano-banana-3-official', {
+      prompt: 'draw', resolution: '8K', aspect_ratio: 'auto', thinking_level: 'high', n: 1,
+    })).toEqual({
+      model: 'google/nano-banana-3-official',
+      input: { prompt: 'draw', resolution: '8K', aspect_ratio: 'auto', background: 'auto', thinking_level: 'high', n: 1 },
+    });
   });
 
   it('maps flat CRUN image handler inputs to upstream request bodies', () => {

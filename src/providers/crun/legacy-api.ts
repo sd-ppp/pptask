@@ -82,6 +82,9 @@ export async function describeCrun(
   if (model === 'openai/gpt-image-2-6') return describeCrunGptImage26();
   const isV2 = isCrunV2Channel(model);
   const isLite = isCrunNanoBanana2Lite(model);
+  const isNanoBanana3 = model === 'google/nano-banana-3';
+  const isNanoBanana3Official = model === 'google/nano-banana-3-official';
+  const isNanoBanana3Family = isNanoBanana3 || isNanoBanana3Official;
   const isGptImage2 = isCrunGptImage2(model);
   const isGptImage2Stable = isCrunGptImage2Stable(model);
   const isGptImage2Premium = isCrunGptImage2Premium(model);
@@ -197,7 +200,7 @@ export async function describeCrun(
   } : {
     prompt: '',
     imgUrls: [],
-    aspectRatio: !isGptImage2 && isCrunNanoBanana2(model) ? 'auto' : '1:1',
+    aspectRatio: !isGptImage2 && (isCrunNanoBanana2(model) || isNanoBanana3Family) ? 'auto' : '1:1',
     ...(isGptImage2Stable ? {
       quality: 'medium', background: 'auto', outputFormat: 'png', moderation: 'low',
     } : {}),
@@ -206,6 +209,8 @@ export async function describeCrun(
     ...(model === 'openai/gpt-image-2-5-official' ? { quality: 'low' } : {}),
     ...(!isGptImage2 && (isCrunNanoBanana2(model) || isCrunNanoBananaPro(model))
       ? { resolution: '2K' } : {}),
+    ...(isNanoBanana3Family ? { resolution: '1K', background: 'auto' } : {}),
+    ...(isNanoBanana3Official ? { thinking_level: 'medium', n: 1 } : {}),
     ...(!isGptImage2 && !isV2 && !isLite ? { outputFormat: 'png' } : {}),
     ...(!isGptImage2 && model === 'google/nano-banana-2' ? { googleSearch: false } : {}),
     callbackUrl: '',
@@ -249,10 +254,10 @@ export async function describeCrun(
       supportsResolution: isHailuo23 || isVeo31 || isGeminiOmni || isGrokImagineVideo || isHappyHorse11 || isPixverseV6 ||
         (isMinimaxH3 && minimaxH3Profile?.operation !== 'video-regeneration') ||
         isSeedream || isSeedance || model === 'kling/v3-turbo' || isGptImage2Premium ||
-        (!isGptImage2 && (isCrunNanoBanana2(model) || isCrunNanoBananaPro(model))),
+        (!isGptImage2 && (isCrunNanoBanana2(model) || isCrunNanoBananaPro(model) || isNanoBanana3Family)),
       supportsOutputFormat: isImageExpand || imageUpscaleProfile?.channel === 'basic' || isSeedream || isGptImage2Stable ||
         (!isImageUpscale && !isHailuo23 && !isVeo31 && !isGeminiOmni && !isGrokImagineVideo && !isHappyHorse11 && !isPixverseV6 && !isKling && !isSeedance &&
-          !isWatermarkRemove && !isGpt56 && !isGptImage2 && !isV2 && !isLite),
+          !isWatermarkRemove && !isGpt56 && !isGptImage2 && !isV2 && !isLite && !isNanoBanana3Family),
       supportsGoogleSearch: !isGptImage2 && model === 'google/nano-banana-2',
       ...(isImageExpand ? { supportedExpandModes: ['sides', 'canvas'] } : {}),
     },
@@ -1529,18 +1534,22 @@ export function buildCrunNanoBananaRequestBody(
   const aspectRatio = String(payload.aspect_ratio ?? payload.aspectRatio ?? '').trim();
   if (aspectRatio) input.aspect_ratio = aspectRatio;
 
-  const supportsResolution = isCrunNanoBanana2(model) || isCrunNanoBananaPro(model);
+  const supportsResolution = isCrunNanoBanana2(model) || isCrunNanoBananaPro(model)
+    || model === 'google/nano-banana-3' || model === 'google/nano-banana-3-official';
   if (supportsResolution) {
-    const resolution = String(payload.resolution ?? '2K').trim().toUpperCase();
-    if (!['1K', '2K', '4K'].includes(resolution)) {
-      throw new Error(`CRUN ${model} resolution must be one of: 1K, 2K, 4K`);
+    const isNanoBanana3 = model === 'google/nano-banana-3' || model === 'google/nano-banana-3-official';
+    const resolution = String(payload.resolution ?? (isNanoBanana3 ? '1K' : '2K')).trim().toUpperCase();
+    const supportedResolutions = isNanoBanana3 ? ['1K', '2K', '4K', '8K'] : ['1K', '2K', '4K'];
+    if (!supportedResolutions.includes(resolution)) {
+      throw new Error(`CRUN ${model} resolution must be one of: ${supportedResolutions.join(', ')}`);
     }
     input.resolution = resolution;
   }
 
   const isV2 = isCrunV2Channel(model);
   const isLite = isCrunNanoBanana2Lite(model);
-  if (!isV2 && !isLite) {
+  const isNanoBanana3Family = model === 'google/nano-banana-3' || model === 'google/nano-banana-3-official';
+  if (!isV2 && !isLite && !isNanoBanana3Family) {
     const classic = model === 'google/nano-banana';
     const allowedFormats = classic ? ['png', 'jpeg'] : ['png', 'jpg'];
     let outputFormat = String(payload.output_format ?? payload.outputFormat ?? 'png')
@@ -1556,6 +1565,15 @@ export function buildCrunNanoBananaRequestBody(
   if (model === 'google/nano-banana-2') {
     input.google_search = Boolean(payload.google_search ?? payload.googleSearch);
   }
+  if (model === 'google/nano-banana-3' || model === 'google/nano-banana-3-official') {
+    if (imgUrls.length > 14) throw new Error(`CRUN ${model} supports at most 14 reference images`);
+    input.background = normalizeCrunEnum(payload.background ?? 'auto', ['auto', 'transparent', 'opaque'], model, 'background');
+    if (model === 'google/nano-banana-3-official') {
+      input.thinking_level = normalizeCrunEnum(payload.thinking_level ?? 'medium', ['minimal', 'medium', 'high'], model, 'thinking_level');
+      input.n = normalizeCrunInteger(payload.n ?? 1, 1, input.resolution === '8K' ? 1 : 4, model, 'n');
+    }
+  }
+
 
   const body: Record<string, any> = { model, input };
   addCrunCallbackUrl(body, model, payload);
