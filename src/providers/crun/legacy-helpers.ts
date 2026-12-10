@@ -4,6 +4,8 @@ export const CRUN_DEFAULT_BASE_URL = 'https://api.crun.ai/api/v1';
 
 export const CRUN_NANO_BANANA_MODELS = [
   'google/nano-banana-2',
+  'google/nano-banana-3',
+  'google/nano-banana-3-official',
   'google/nano-banana-2-1',
   'google/nano-banana-2-v2',
   'google/nano-banana-2-lite',

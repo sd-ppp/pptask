@@ -1170,7 +1170,8 @@ export function buildCrunGptImage2FormSchema(
   if (isPremium) {
     properties.resolution = {
       type: 'string', title: 'Resolution', 'x-decorator': 'FormItem', 'x-component': 'Select',
-      enum: ['1K', '2K', '4K'].map(value => ({ label: value, value })), default: '2K',
+      enum: ['1K', '2K', '4K'].map(value => ({ label: value, value })),
+      default: '2K',
     };
   }
   properties.callbackUrl = {
@@ -1184,7 +1185,8 @@ export function buildCrunGptImage2FormSchema(
 export function buildCrunNanoBananaFormSchema(model: string): FormilySchema {
   const isV2 = isCrunV2Channel(model);
   const isLite = isCrunNanoBanana2Lite(model);
-  const supportsResolution = isCrunNanoBanana2(model) || isCrunNanoBananaPro(model);
+  const isNanoBanana3 = model === 'google/nano-banana-3' || model === 'google/nano-banana-3-official';
+  const supportsResolution = isCrunNanoBanana2(model) || isCrunNanoBananaPro(model) || isNanoBanana3;
   const properties: Record<string, any> = {
     prompt: {
       type: 'string',
@@ -1201,17 +1203,31 @@ export function buildCrunNanoBananaFormSchema(model: string): FormilySchema {
       'x-decorator': 'FormItem',
       'x-component': 'Select',
       enum: ASPECT_RATIOS.map(value => ({ label: value, value })),
-      default: isCrunNanoBanana2(model) ? 'auto' : '1:1',
+      default: isCrunNanoBanana2(model) || isNanoBanana3 ? 'auto' : '1:1',
     },
   };
 
   if (supportsResolution) {
     properties.resolution = {
       type: 'string', title: 'Resolution', 'x-decorator': 'FormItem', 'x-component': 'Select',
-      enum: ['1K', '2K', '4K'].map(value => ({ label: value, value })), default: '2K',
+      enum: (isNanoBanana3 ? ['1K', '2K', '4K', '8K'] : ['1K', '2K', '4K']).map(value => ({ label: value, value })),
+      default: isNanoBanana3 ? '1K' : '2K',
     };
   }
-  if (!isV2 && !isLite) {
+  if (isNanoBanana3) {
+    properties.background = {
+      type: 'string', title: 'Background', 'x-decorator': 'FormItem', 'x-component': 'Select',
+      enum: ['auto', 'transparent', 'opaque'].map(value => ({ label: value, value })), default: 'auto',
+    };
+    if (model === 'google/nano-banana-3-official') {
+      properties.thinking_level = {
+        type: 'string', title: 'Thinking Level', 'x-decorator': 'FormItem', 'x-component': 'Select',
+        enum: ['minimal', 'medium', 'high'].map(value => ({ label: value, value })), default: 'medium',
+      };
+      properties.n = { type: 'number', title: 'Image Count', minimum: 1, maximum: 4, default: 1 };
+    }
+  }
+  if (!isV2 && !isLite && !isNanoBanana3) {
     const formats = model.startsWith('google/nano-banana-2') || isCrunNanoBananaPro(model)
       ? ['png', 'jpg'] : ['png', 'jpeg'];
     properties.outputFormat = {
