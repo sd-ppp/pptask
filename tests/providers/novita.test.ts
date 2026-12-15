@@ -68,6 +68,40 @@ describe('createNovitaProvider protocols', () => {
     expect(result.images[0]).toEqual(new Uint8Array([4]));
   });
 
+  it('sends Seedream 5.5 text and reference-image requests through the ByteDance route and returns the image', async () => {
+    const modelId = 'dola-seedream-5-5-261028';
+    const imageUrl = 'https://images.example.test/seedream.png';
+    const refUrl = 'https://images.example.test/reference.png';
+    const inline = 'data:image/png;base64,AQID';
+    const fetchMock = vi.fn<typeof fetch>(async (target) => String(target) === imageUrl
+      ? new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } })
+      : Response.json({ model: modelId, data: [{ url: imageUrl }] }));
+    const provider = createNovitaProvider({ apiKey: 'test-key', fetch: fetchMock as typeof fetch });
+    const model = provider.imageModel(modelId);
+    const input = { prompt: 'image prompt', n: 1, size: undefined, aspectRatio: undefined, seed: undefined, files: undefined, mask: undefined, providerOptions: {} };
+
+    const text = await model.doGenerate!(input);
+    const edit = await model.doGenerate!({ ...input, providerOptions: { novita: { input: {
+      image: [refUrl, inline], size: '2K', outputFormat: 'png', watermark: true,
+    } } } });
+
+    const requests = fetchMock.mock.calls.filter(([url]) => String(url) !== imageUrl);
+    expect(requests.map(([url]) => url)).toEqual(Array(2).fill('https://api.novita.ai/v3/bytedance/api/v3/images/generations'));
+    expect(new Headers(requests[0][1]?.headers).get('authorization')).toBe('Bearer test-key');
+    expect(JSON.parse(String(requests[0][1]?.body))).toEqual({
+      model: modelId, prompt: 'image prompt', size: '1K', response_format: 'url', output_format: 'jpeg', watermark: false,
+    });
+    expect(JSON.parse(String(requests[1][1]?.body))).toEqual({
+      model: modelId, prompt: 'image prompt', size: '2K', image: [refUrl, inline], response_format: 'url', output_format: 'png', watermark: true,
+    });
+    expect(text.images).toEqual([new Uint8Array([1, 2, 3])]);
+    expect(edit.images).toEqual(text.images);
+    for (const [url, init] of fetchMock.mock.calls) {
+      if (String(url) === imageUrl) expect(new Headers(init?.headers).has('authorization')).toBe(false);
+    }
+    await expect(model.doGenerate!({ ...input, providerOptions: { novita: { input: { size: '4K' } } } })).rejects.toThrow('size');
+  });
+
   it('cancels a Seedance task through its persisted URL', async () => {
     const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => init?.method === 'DELETE' ? Response.json({}) : Response.json({ data: { id: 'novita-1' } }));
     const provider = createNovitaProvider({ apiKey: 'key', fetch: fetchMock as typeof fetch });
