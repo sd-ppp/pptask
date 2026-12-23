@@ -48,10 +48,12 @@ export const NOVITA_VEO31_MODELS = [
   'veo-3.1-lite-generate-001',
 ] as const;
 
+export const NOVITA_NANO_BANANA_3 = 'gemini-nano-banana-3';
 export const NOVITA_SUPPORTED_MODELS = [
   'gemini-3.1-flash-lite-image',
   'gemini-3.1-flash-image',
   'gemini-nano-banana-2.1',
+  NOVITA_NANO_BANANA_3,
   'gemini-3-pro-image',
   'gemini-2.5-flash-image',
   'gemini-3.1-flash-lite-image-as',

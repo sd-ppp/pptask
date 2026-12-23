@@ -1,5 +1,7 @@
+import { banana3Properties } from './banana3-options.ts';
 import type { FormilySchema } from './legacy-types.ts';
 import {
+  NOVITA_NANO_BANANA_3,
   isNovitaKlingV3Model,
   isNovitaSeedanceOverseaModel,
   isNovitaVeo31Model,
@@ -21,6 +23,8 @@ export function buildNovitaFormSchema(model?: string): FormilySchema {
   if (model === 'gpt-image-2' || model === 'gpt-image-2-oai') {
     return buildNovitaGptImageFormSchema();
   }
+  const banana3 = model === NOVITA_NANO_BANANA_3;
+  const ratios = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'];
   return {
     type: 'object',
     properties: {
@@ -42,7 +46,7 @@ export function buildNovitaFormSchema(model?: string): FormilySchema {
         'x-component': 'Upload',
         'x-component-props': {
           accept: 'image/png,image/jpeg,image/webp',
-          maxCount: 4,
+          maxCount: banana3 ? 14 : 4,
         },
         default: [],
       },
@@ -51,26 +55,28 @@ export function buildNovitaFormSchema(model?: string): FormilySchema {
         title: 'Aspect Ratio',
         'x-decorator': 'FormItem',
         'x-component': 'Select',
-        enum: ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']
+        enum: (banana3 ? ['auto', ...ratios, '1:4', '4:1', '1:8', '8:1'] : ratios)
           .map(value => ({ label: value, value })),
-        default: '16:9',
+        default: banana3 ? 'auto' : '16:9',
       },
       imageSize: {
         type: 'string',
         title: 'Image Size',
         'x-decorator': 'FormItem',
         'x-component': 'Select',
-        enum: ['1K', '2K', '4K'].map(value => ({ label: value, value })),
-        default: '2K',
+        enum: (banana3 ? ['1K', '2K', '4K', '8K'] : ['1K', '2K', '4K']).map(value => ({ label: value, value })),
+        default: banana3 ? '1K' : '2K',
       },
-      includeTextResponse: {
-        type: 'boolean',
-        title: 'Also Return Text',
-        description: 'Disabled by default to avoid additional thought-image/token usage.',
-        'x-decorator': 'FormItem',
-        'x-component': 'Switch',
-        default: false,
-      },
+      ...(banana3 ? banana3Properties : {
+        includeTextResponse: {
+          type: 'boolean',
+          title: 'Also Return Text',
+          description: 'Disabled by default to avoid additional thought-image/token usage.',
+          'x-decorator': 'FormItem',
+          'x-component': 'Switch',
+          default: false,
+        },
+      }),
     },
   };
 }

@@ -11,7 +11,7 @@ import {
   buildNovitaGptImageGenerationBody,
   buildNovitaGptImageEditFormData,
   buildNovitaKlingV3RequestBody,
-  buildNovitaRequestBody,
+  novitaGeminiRequest,
   buildNovitaSeedanceOverseaRequestBody,
   buildNovitaVeo31RequestBody,
   describeNovita,
@@ -94,10 +94,10 @@ export function createNovitaProvider(options: NovitaProviderOptions): PptaskProv
           mergeHeaders(auth, context.headers),
         ), context.signal);
       }
-      const payload = normalizeImagePayload(context.input);
+      const { body, apiVersion } = novitaGeminiRequest(context.modelId, normalizeImagePayload(context.input), options.apiVersion);
       return requestJsonOrSse(config.fetch, 'novita', jsonRequest(
-        `${config.baseURL}/${options.apiVersion ?? 'v1'}/models/${encodeURIComponent(context.modelId)}:generateContent`,
-        buildNovitaRequestBody(payload), mergeHeaders(auth, context.headers),
+        `${config.baseURL}/${apiVersion}/models/${encodeURIComponent(context.modelId)}:generateContent`,
+        body, mergeHeaders(auth, context.headers),
       ), context.signal);
     },
     async start(context) {

@@ -6,8 +6,10 @@ import type {
   TaskResult,
   TaskStatusResult,
 } from './legacy-types.ts';
+import { applyBanana3Options, banana3Defaults } from './banana3-options.ts';
 import { buildNovitaFormSchema } from './legacy-formily.ts';
 import {
+  NOVITA_NANO_BANANA_3,
   buildNovitaEndpoint,
   buildNovitaAsyncCreateEndpoint,
   buildNovitaAsyncTaskResultEndpoint,
@@ -161,9 +163,9 @@ export async function describeNovita(
     formValues: {
       prompt: '',
       urls: [],
-      aspectRatio: '16:9',
-      imageSize: '2K',
-      includeTextResponse: false,
+      aspectRatio: model === NOVITA_NANO_BANANA_3 ? 'auto' : '16:9',
+      imageSize: model === NOVITA_NANO_BANANA_3 ? '1K' : '2K',
+      ...(model === NOVITA_NANO_BANANA_3 ? banana3Defaults : { includeTextResponse: false }),
     },
     cancelable: false,
   };
@@ -188,10 +190,10 @@ export async function createNovitaTaskSync(
   if (isNovitaGptImageModel(model)) {
     return createNovitaGptImageTask(model, payload, config, options);
   }
-  const requestBody = buildNovitaRequestBody(payload);
+  const { body: requestBody, apiVersion } = novitaGeminiRequest(model, payload, config.apiVersion);
 
   try {
-    const response = await fetch(buildNovitaEndpoint(config, model), {
+    const response = await fetch(buildNovitaEndpoint({ ...config, apiVersion }, model), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
@@ -1827,12 +1829,24 @@ function extensionForMime(mimeType: string): string {
   return 'png';
 }
 
+export function novitaGeminiRequest(model: string, payload: Record<string, any>, version: 'v1' | 'v1beta' = 'v1') {
+  const banana3 = model === NOVITA_NANO_BANANA_3;
+  const body = geminiBody(payload, banana3);
+  const apiVersion = banana3 && applyBanana3Options(payload, body) ? 'v1beta' as const : version;
+  return { apiVersion, body };
+}
+
 export function buildNovitaRequestBody(payload: Record<string, any>): Record<string, any> {
+  return geminiBody(payload, false);
+}
+
+function geminiBody(payload: Record<string, any>, banana3: boolean): Record<string, any> {
   const prompt = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
   const imageValues = payload.urls ?? payload.images ?? payload.image;
   const images = imageValues == null || imageValues === ''
     ? []
     : Array.isArray(imageValues) ? imageValues : [imageValues];
+  if (banana3 && images.length > 14) throw new Error('Novita Nano Banana 3 accepts at most 14 images');
   if (!prompt && images.length === 0) {
     throw new Error('novita image generation requires a prompt or at least one reference image');
   }
@@ -1844,14 +1858,15 @@ export function buildNovitaRequestBody(payload: Record<string, any>): Record<str
   });
 
   const generationConfig: Record<string, any> = {
-    responseModalities: normalizeResponseModalities(payload),
+    responseModalities: banana3 ? ['IMAGE'] : normalizeResponseModalities(payload),
   };
-  const aspectRatio = payload.imageConfig?.aspectRatio ?? payload.aspect_ratio ?? payload.aspectRatio;
+  const ratio = payload.imageConfig?.aspectRatio ?? payload.aspect_ratio ?? payload.aspectRatio;
+  const aspectRatio = banana3 && ratio === 'auto' ? undefined : ratio;
   const imageSize = payload.imageConfig?.imageSize ?? payload.image_size ?? payload.imageSize;
   if (aspectRatio || imageSize) {
     generationConfig.imageConfig = {};
     if (aspectRatio) generationConfig.imageConfig.aspectRatio = String(aspectRatio);
-    if (imageSize) generationConfig.imageConfig.imageSize = normalizeImageSize(imageSize);
+    if (imageSize) generationConfig.imageConfig.imageSize = normalizeImageSize(imageSize, banana3);
   }
 
   return {
@@ -1897,10 +1912,11 @@ function normalizeResponseModalities(payload: Record<string, any>): ('TEXT' | 'I
   });
 }
 
-function normalizeImageSize(value: unknown): string {
+function normalizeImageSize(value: unknown, banana3: boolean): string {
   const imageSize = String(value).toUpperCase();
-  if (!['1K', '2K', '4K'].includes(imageSize)) {
-    throw new Error('novita imageSize must be one of: 1K, 2K, 4K');
+  const sizes = banana3 ? ['1K', '2K', '4K', '8K'] : ['1K', '2K', '4K'];
+  if (!sizes.includes(imageSize)) {
+    throw new Error(`novita imageSize must be one of: ${sizes.join(', ')}`);
   }
   return imageSize;
 }
