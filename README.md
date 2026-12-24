@@ -110,6 +110,29 @@ receives its server in `baseURL` and uses `modelId` as the workflow identifier.
 Modern providers whose API operation cannot be inferred from the model require
 `operationPath` in their provider options.
 
+### Chenyu workflows
+
+`createChenyuProvider` is exported from `@sdppp/pptask`. Configure one provider
+instance per workflow handler with a fixed workflow ID, an optional revision,
+output type (`image` or `video`), and output names. With no revision specified,
+the upstream API selects the currently published version. `getChenyuWorkflowInfo`
+returns the upstream revision, input and output manifests, and quote so you can
+build this mapping. Set the handler's customer billing separately.
+
+Send the handler's mapped fields as `providerOptions.chenyu.inputs`. For a
+local file, use `uploadFile` and put its `providerReference.chenyu` asset URI
+in the corresponding input field. If outputs use a CDN, configure its HTTPS
+origin in `workflow.outputOrigins`. External model costs are not accepted
+unless the workflow explicitly sets `acceptExternalCostRisk: true`.
+
+The provider polls `/workflow/run/execution` for execution status and outputs.
+`submitting`, `pending_review`, and `queued` all keep the same order pending. If
+the execution status is unrecognized, it checks `/workflow/run/info` for that
+order before deciding whether to keep polling. Use `provider.jobs.resume` to
+continue checking an existing job. When a new submission
+request must be retried after an ambiguous failure, reuse the original
+`providerOptions.chenyu.idempotencyKey` for that logical job.
+
 ## Custom Providers
 
 Use `createPptaskProvider` to implement a platform directly with AI SDK-shaped

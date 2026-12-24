@@ -3,6 +3,7 @@ import type { PptaskDescription, PptaskModelType, PptaskProvider } from '../../c
 import { createHttpProvider } from '../shared/provider.ts';
 import { bytesToBase64, jsonRequest, mergeHeaders, normalizeProviderConfig, request, requestJson, uploadBlob } from '../shared/http.ts';
 import { isRecord, normalizeLanguagePrompt } from '../shared/input.ts';
+import { buildSeedream55Request, describeSeedream55, NOVITA_SEEDREAM_55_MODEL } from './seedream-5-5.ts';
 import type { CommonProviderOptions, HttpProviderProtocol, HttpStatus } from '../shared/types.ts';
 import {
   buildNovitaGpt56ChatBody,
@@ -10,7 +11,7 @@ import {
   buildNovitaGptImageGenerationBody,
   buildNovitaGptImageEditFormData,
   buildNovitaKlingV3RequestBody,
-  buildNovitaRequestBody,
+  novitaGeminiRequest,
   buildNovitaSeedanceOverseaRequestBody,
   buildNovitaVeo31RequestBody,
   describeNovita,
@@ -24,6 +25,8 @@ import {
   isNovitaSeedanceOverseaModel,
   isNovitaVeo31Model,
 } from './legacy-helpers.ts';
+
+const supportedModels: readonly string[] = [...NOVITA_SUPPORTED_MODELS, NOVITA_SEEDREAM_55_MODEL];
 
 export type NovitaProviderOptions = CommonProviderOptions & {
   apiKey: string;
@@ -46,8 +49,8 @@ export function createNovitaProvider(options: NovitaProviderOptions): PptaskProv
   const protocol: HttpProviderProtocol = {
     providerId: 'novita', fetch: config.fetch,
     validateModel(modelId, modelType) {
-      if (!(NOVITA_SUPPORTED_MODELS as readonly string[]).includes(modelId)) {
-        throw new Error(`Unsupported Novita model: ${modelId}. Supported models: ${NOVITA_SUPPORTED_MODELS.join(', ')}`);
+      if (!supportedModels.includes(modelId)) {
+        throw new Error(`Unsupported Novita model: ${modelId}. Supported models: ${supportedModels.join(', ')}`);
       }
       const expected = isNovitaGpt56Model(modelId) ? 'language' : isNovitaAsyncModel(modelId) ? 'video' : 'image';
       if (modelType !== expected) throw new Error(`Novita model ${modelId} must be used as a ${expected} model`);
@@ -63,6 +66,12 @@ export function createNovitaProvider(options: NovitaProviderOptions): PptaskProv
           : buildNovitaGpt56ChatBody(context.modelId, payload);
         const endpoint = `${bases.openai}/v1/${apiMode === 'responses' ? 'responses' : 'chat/completions'}`;
         return requestJsonOrSse(config.fetch, 'novita', jsonRequest(endpoint, body, mergeHeaders(auth, context.headers)), context.signal, Boolean(body.stream));
+      }
+      if (context.modelId === NOVITA_SEEDREAM_55_MODEL) {
+        const endpoint = new URL('/v3/bytedance/api/v3/images/generations', config.baseURL);
+        return requestJson(config.fetch, 'novita', jsonRequest(
+          endpoint.toString(), buildSeedream55Request(context.input), mergeHeaders(auth, context.headers),
+        ), context.signal);
       }
       if (isNovitaGptImageModel(context.modelId)) {
         const payload = normalizeImagePayload(context.input);
@@ -91,9 +100,10 @@ export function createNovitaProvider(options: NovitaProviderOptions): PptaskProv
         normalizeImagePayload(context.input),
         context.signal,
       );
+      const { body, apiVersion } = novitaGeminiRequest(context.modelId, payload, options.apiVersion);
       return requestJsonOrSse(config.fetch, 'novita', jsonRequest(
-        `${config.baseURL}/${options.apiVersion ?? 'v1'}/models/${encodeURIComponent(context.modelId)}:generateContent`,
-        buildNovitaRequestBody(payload), mergeHeaders(auth, context.headers),
+        `${config.baseURL}/${apiVersion}/models/${encodeURIComponent(context.modelId)}:generateContent`,
+        body, mergeHeaders(auth, context.headers),
       ), context.signal);
     },
     async start(context) {
@@ -188,6 +198,7 @@ function normalizeApiMode(value: unknown): 'responses' | 'chat_completions' {
 }
 
 async function describeModel(modelId: string, modelType: PptaskModelType): Promise<PptaskDescription> {
+  if (modelId === NOVITA_SEEDREAM_55_MODEL) return describeSeedream55();
   const legacy = await describeNovita(new URL(`novita:///${encodeURIComponent(modelId)}`));
   return {
     providerId: 'novita', modelId, modelType, title: modelId,
