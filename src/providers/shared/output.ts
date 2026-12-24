@@ -16,7 +16,14 @@ export async function imageResult(
   signal?: AbortSignal,
   metadata: Record<string, JSONValue> = {},
 ): Promise<ImageModelV4Result> {
-  const values = extractOutputValues(output);
+  // Preserve row order and metadata even when two layers share the same image URL.
+  const layers = providerId === 'novita' && modelId === 'dola-seedream-5-5-261028' && isRecord(output) && Array.isArray(output.data)
+    ? output.data.filter(isRecord).filter(row => row.url || row.b64_json).sort((a, b) => (a.z_index ?? 0) - (b.z_index ?? 0)) : [];
+  const values = layers.length ? layers.map(row => {
+    const value = extractOutputValues(row.url ? { url: row.url } : { b64_json: row.b64_json })[0];
+    if (!value) throw new Error('Missing Seedream image output');
+    return value;
+  }) : extractOutputValues(output);
   const images = await Promise.all(values.map(value => imageData(value, fetchImpl, signal)));
   if (!images.length) throw new Error(`${providerId} returned no image output`);
   return {
@@ -24,7 +31,14 @@ export async function imageResult(
     warnings: [],
     providerMetadata: {
       [providerId]: {
-        images: values.map(value => outputMetadata(value)),
+        images: values.map((value, index) => {
+          const row = layers[index];
+          if (!row) return outputMetadata(value);
+          const properties = Object.fromEntries(['size', 'z_index', 'name', 'description', 'bounding_box', 'text_recognition']
+            .filter(key => row[key] !== undefined).map(key => [key, row[key]]));
+          return { ...outputMetadata(value) as Record<string, JSONValue>, ...properties,
+            ...(row.output_format === 'jpeg' || row.output_format === 'png' ? { mediaType: `image/${row.output_format}` } : {}) };
+        }),
         ...metadata,
         ...(extractUsage(output) ? { usage: extractUsage(output) } : {}),
       },
